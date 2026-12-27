@@ -1,6 +1,25 @@
 // Each sprite is used as both a card icon and an extruded model on the island.
 // Dots are transparent. Each other character maps to a colour in the palette.
 const sprites = {
+  moto:[
+    "..............kkkkk.....",
+    ".............kyyywwk....",
+    "............kyoocccck...",
+    ".........kkkkookkkkk....",
+    ".......krrwwrkkyyyk.....",
+    "......krwwrrrkkk.k..ck..",
+    ".kk..krkkkrwwrrrkkkcck..",
+    "krrrkkkk.kkkwwwkkrrrwwk.",
+    ".krrrrkkkkrrrrrrrrrrryk.",
+    "..kkkrrrkkwwwwwrrrkrkk..",
+    "..kkkkkrrrkkrrrrkkkokkk.",
+    ".kkpppkkrrrkkrrk.kkokpkk",
+    "kkpkkkppkkkkkrkkkpkokkpk",
+    "kpk.kkkkkwkkkk.kpk.kykpk",
+    "kkpkkkpk.kkkk..kkpkkkppk",
+    ".kkpppkk........kkpppkk.",
+    "..kkkkk..........kkkkk.."
+  ],
   coupe:[
     '.....rrrrrrrr.....','....rwwwwwwwwr....','...rccbbbbbbccr...',
     'kk.rcbbkkkkbbcr.kk','.krrrrrrrrrrrrrrk.','rrprrrrrrrrrrrrprr',
@@ -35,7 +54,10 @@ const palette={r:'#ff4051',p:'#ff9a8b',b:'#2386fa',c:'#63d7ff',y:'#ffdb35',o:'#f
 
 // Parts use [sprite, horizontal centre, height above grass at centre, pixel size, roll, depth, turn].
 const games = [
-  {id:'sunset-rush',name:'Sunset Rush',players:'1 Player',genre:'Racing',
+  {id:'apex-moto',name:'Apex Moto',players:'1 Player',genre:'Racing',three:true,
+    description:'Lean through alpine bends and catch a slipstream to beat five riders to the summit.',
+    art:[['moto',0,1.98,.214,.09,0,-.13]],poster:'./assets/moto.svg'},
+  {id:'sunset-rush',three:true,name:'Sunset Rush',players:'1 Player',genre:'Racing',
     description:'Race five rivals along the coast. Drift through bends and hit the nitro to take the lead.',
     art:[['coupe',0,1.79,.255,.015,.04,-.22]],poster:'./assets/rush/car.svg'},
   {id:'tic-tac-toe',name:'Tic Tac Toe',players:'1–2 Players',genre:'Strategy',

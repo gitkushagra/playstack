@@ -156,7 +156,7 @@ async function requireScript(path,ready){
 }
 async function launchGame(game){
   try{
-    if(game.id==='sunset-rush')await requireScript('./assets/vendor/three.min.js',()=>!!window.THREE?.PerspectiveCamera);
+    if(game.three)await requireScript('./assets/vendor/three.min.js',()=>!!window.THREE?.PerspectiveCamera);
     await requireScript('./games/'+game.id+'.js',()=>typeof gameModules.get(game.id)==='function');
     start(game);
   }catch(error){

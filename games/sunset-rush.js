@@ -409,20 +409,131 @@ gameModules.set('sunset-rush',(root,signal)=>{
     get(key,fallback){try{return localStorage.getItem('rush-'+key)??fallback}catch{return fallback}},
     put(key,value){try{localStorage.setItem('rush-'+key,value)}catch{}}
   };
-  const motor=new Audio('./assets/rush/engine.wav'),burst=new Audio('./assets/rush/boost.wav');
-  motor.loop=true;motor.preservesPitch=false;motor.volume=.26;burst.volume=.5;
-  let sound=storage.get('audio','on')==='on';
-  function play(clip){if(sound)clip.play().catch(()=>{})}
+  const audioButton=q('.audio-toggle');
+  let sound=storage.get('audio','on')==='on',audio,blocked=false;
+  const audible=()=>sound&&(mode==='count'||mode==='race')&&!signal.aborted;
   function soundUI(){
-    q('.audio-toggle').innerHTML=soundIcon(sound);
-    q('.audio-toggle').setAttribute('aria-label',sound?'Mute sound':'Enable sound');
-    if(!sound){motor.pause();burst.pause()}
+    const enabled=sound&&!blocked;
+    audioButton.innerHTML=soundIcon(enabled);
+    audioButton.title=enabled?'Mute sound':'Enable sound';
+    audioButton.setAttribute('aria-label',audioButton.title);
   }
-  q('.audio-toggle').onclick=()=>{
-    sound=!sound;soundUI();storage.put('audio',sound?'on':'off');
-    if(sound&&['race','count'].includes(mode))play(motor);
+  function unavailable(error){
+    if(!audible())return;
+    console.warn('Sunset Rush audio needs another tap.',error);
+    blocked=true;soundUI();
+  }
+  // Unlock Web Audio in the Start/Resume gesture, before any network request.
+  // Keep one uninterrupted engine loop and ramp its pitch instead of repeatedly
+  // changing the playback rate of a streaming media element.
+  function raceAudio(){
+    const Context=window.AudioContext||window.webkitAudioContext;
+    if(!Context)return mediaAudio();
+    const ctx=new Context();
+    const master=ctx.createGain();
+    master.gain.value=0;master.connect(ctx.destination);
+    function loop(buffer,volume){
+      const src=ctx.createBufferSource(),level=ctx.createGain();
+      src.buffer=buffer;src.loop=true;level.gain.value=volume;
+      src.connect(level);level.connect(master);src.start();
+      return {src,level:level.gain};
+    }
+    // Give the engine an immediate low exhaust note and nitro a sustained
+    // rush of air. Both keep working offline or if either WAV fails to decode.
+    const rpm=ctx.createBuffer(1,24000,24000),wind=ctx.createBuffer(1,24000,24000);
+    const rumble=rpm.getChannelData(0),noise=wind.getChannelData(0);
+    for(let i=0;i<rumble.length;i++){
+      const phase=2*PI*i/24000*82;
+      rumble[i]=.14*Math.sin(phase)+.08*Math.sin(phase*2)+.06*Math.sin(phase*3);
+      noise[i]=.72*(noise[i-1]||0)+.28*(Math.random()*2-1);
+    }
+    const exhaust=loop(rpm,.87),air=loop(wind,0);
+    let motor,burst,shot;
+    async function load(name){
+      try{
+        const res=await fetch('./assets/rush/'+name+'.wav',{signal});
+        if(!res.ok)throw Error('HTTP '+res.status);
+        const buffer=await ctx.decodeAudioData(await res.arrayBuffer());
+        if(signal.aborted)return;
+        if(name==='engine'){
+          motor=loop(buffer,0);
+          motor.src.playbackRate.value=exhaust.src.playbackRate.value;
+          motor.level.setTargetAtTime(.96,ctx.currentTime,.08);
+          exhaust.level.setTargetAtTime(.45,ctx.currentTime,.08);
+        }else burst=buffer;
+      }catch(error){
+        if(!signal.aborted)console.warn('Using generated '+name+' sound.',error);
+      }
+    }
+    let loaded=false;
+    ctx.onstatechange=()=>{
+      if(!audible())return;
+      blocked=ctx.state!=='running';soundUI();
+    };
+    // Some browsers leave resume() pending instead of rejecting it. Allow
+    // the next driving gesture to unlock the context without changing mute.
+    function wake(){
+      if(!audible()||ctx.state==='running')return;
+      blocked=true;soundUI();
+      ctx.resume().catch(unavailable);
+    }
+    shell.addEventListener('pointerdown',e=>{
+      if(e.target.closest('.drive'))wake();
+    },{signal});
+    document.addEventListener('keydown',e=>{
+      if(!e.repeat&&keys[e.code])wake();
+    },{signal});
+    return {
+      start(){
+        wake();
+        if(!loaded){loaded=true;load('engine');load('boost')}
+      },
+      update(rate,volume,nitro){
+        const t=ctx.currentTime;
+        exhaust.src.playbackRate.setTargetAtTime(rate,t,.055);
+        if(motor)motor.src.playbackRate.setTargetAtTime(rate,t,.055);
+        master.gain.setTargetAtTime(volume,t,.025);
+        air.level.setTargetAtTime(nitro?.33:0,t,.065);
+      },
+      boost(){
+        if(!burst)return;
+        shot?.stop();shot=ctx.createBufferSource();shot.buffer=burst;
+        shot.connect(master);shot.start();
+      },
+      stop(){
+        master.gain.setTargetAtTime(0,ctx.currentTime,.008);
+        air.level.value=0;shot?.stop();shot=null;
+      },
+      close(){
+        ctx.onstatechange=null;master.disconnect();
+        ctx.close().catch(error=>console.warn('Closing race audio',error));
+      }
+    };
+  }
+  function mediaAudio(){
+    const motor=new Audio('./assets/rush/engine.wav'),burst=new Audio('./assets/rush/boost.wav');
+    motor.loop=true;motor.preservesPitch=false;burst.volume=.82;
+    return {
+      start(){if(motor.paused)motor.play().catch(unavailable)},
+      update(rate,volume){motor.playbackRate=rate;motor.volume=volume},
+      boost(){burst.currentTime=0;burst.play().catch(error=>console.warn('Nitro audio',error))},
+      stop(){motor.pause();burst.pause()},
+      close(){for(const clip of [motor,burst]){clip.pause();clip.removeAttribute('src');clip.load()}}
+    };
+  }
+  function syncAudio(){
+    blocked=false;soundUI();
+    if(!audible()){audio?.stop();return}
+    if(!audio){
+      try{audio=raceAudio()}
+      catch(error){console.warn('Using media playback for Sunset Rush.',error);audio=mediaAudio()}
+    }
+    audio.start();
+  }
+  audioButton.onclick=()=>{
+    sound=blocked||!sound;storage.put('audio',sound?'on':'off');
+    syncAudio();
   };
-  soundUI();
   const swatches=[...root.querySelectorAll('.paint button')];
   function paintCar(i){
     me.paint.color.set(paints[i]);
@@ -459,7 +570,7 @@ gameModules.set('sunset-rush',(root,signal)=>{
     q('.controls').hidden=q('.hud').hidden;
     q('.pause').hidden=q('.hud').hidden;
     q('.overlay').hidden=mode!=='pause'&&mode!=='finish';
-    if(q('.hud').hidden){release();motor.pause();burst.pause()}
+    if(q('.hud').hidden)release();
     q('.race-help').hidden=mode!=='grid';
     q('.restart').hidden=mode==='help';
     if(mode==='help'){
@@ -471,7 +582,7 @@ gameModules.set('sunset-rush',(root,signal)=>{
       q('.overlay h3').textContent='Paused';
       q('.overlay p').textContent=help;
     }
-    if(mode==='race'||mode==='count')play(motor);
+    syncAudio();
     q('.resume').textContent=mode==='finish'?'Race again':mode==='help'?'Back':'Resume';
     q('.restart').textContent=mode==='finish'?'Garage':'Restart';
   }
@@ -485,7 +596,7 @@ gameModules.set('sunset-rush',(root,signal)=>{
     ui('grid');
   }
   function begin(){
-    grid();count=3;ui('count');motor.playbackRate=.64;
+    grid();count=3;ui('count');
   }
   function pause(){
     if(mode==='pause')ui(previous);
@@ -526,7 +637,7 @@ gameModules.set('sunset-rush',(root,signal)=>{
     drift=braking&&Math.abs(steer)>.32&&me.v>24;
     if(!nitro)boostLock=false;
     const use=nitro&&!braking&&energy>0&&!boostLock;
-    if(use&&!boost){burst.currentTime=0;play(burst)}
+    if(use&&!boost&&sound)audio?.boost();
     boost=use;
     energy=clamp(energy+(use?-.282:drift?.42:.028)*dt,0,1);
     if(!energy)boostLock=true;
@@ -582,9 +693,11 @@ gameModules.set('sunset-rush',(root,signal)=>{
     notice.classList.toggle('count',count>0||elapsed<.68);
     text(notice,count>0?Math.ceil(count):elapsed<.68?'GO!':impact>0?contact:boost?'Nitro':drift?'Drift +':pass>0?'Overtake':length-me.s<260?'Final stretch':'');
     shell.classList.toggle('boost',boost);shell.classList.toggle('hit',impact>.18);
-    const gear=Math.floor(me.v/15);
-    motor.playbackRate=.65+Math.min(1.25,me.v*.011+(me.v-gear*15)*.029+(boost?.15:0));
-    motor.volume=.17+Math.min(.19,me.v*.0023);
+    if(sound&&audio){
+      const gear=Math.floor(me.v/15);
+      const rate=.65+Math.min(1.25,me.v*.011+(me.v-gear*15)*.029+(boost?.15:0));
+      audio.update(rate,.53+Math.min(.28,me.v*.004),boost);
+    }
   }
   // Recycle translucent tyre smoke puffs and streaks of light at high speed.
   const smoke=Array.from({length:24},()=>glow(scene,0,0,0,1,1,0xcac5ef,.12));
@@ -660,7 +773,7 @@ gameModules.set('sunset-rush',(root,signal)=>{
   grid();draw(0);frame=requestAnimationFrame(loop);
   return ()=>{
     cancelAnimationFrame(frame);observer.disconnect();
-    for(const clip of [motor,burst]){clip.pause();clip.removeAttribute('src');clip.load()}
+    audio?.close();
     const owned=new Set();
     scene.traverse(object=>{
       if(!object.isMesh)return;

@@ -586,6 +586,7 @@ dialog::backdrop{background:#10204385;backdrop-filter:blur(6px)}
 .mr-input button{display:grid;place-content:center;justify-items:center;gap:4px;width:clamp(64px,7.2vw,110px);height:clamp(69px,7vw,98px);font-size:.82rem;letter-spacing:.07em;font-weight:1000;text-transform:uppercase;pointer-events:auto;border-radius:14px;border:2px solid #ffffff90;background:var(--plate);box-shadow:0 4px #111c;touch-action:none}
 .mr-input svg{width:2rem;height:2rem}
 .mr-input [data-key=gas]{background:var(--lime);color:#142024;border-color:var(--lime);box-shadow:0 4px #739824}
+.mr-input [data-key=flip]{position:absolute;bottom:calc(100% + 12px);right:0;min-height:44px;background:#22322ecc;color:var(--lime)}
 .mr-input button.held{transform:translateY(4px);background:#fffdeb;color:#1b2525;box-shadow:none}
 .mr-panel{display:grid;place-items:center;background:#081516c4;backdrop-filter:blur(6px);text-align:center;padding:15px;overflow:auto}
 .mr-panel>div{width:min(100%,580px)}

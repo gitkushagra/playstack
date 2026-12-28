@@ -76,7 +76,7 @@ const palette={r:'#ff4051',p:'#ff9a8b',b:'#2386fa',c:'#63d7ff',y:'#ffdb35',o:'#f
 // Parts use [sprite, horizontal centre, height above grass at centre, pixel size, roll, depth, turn].
 const games = [
   {id:'mud-rider',name:'Mud Rider',players:'1 Player',genre:'Off-road',three:true,
-    description:'Power through mud, pull wheelies and land big jumps on three dirt-bike trails.',
+    description:'Steer through muddy bends, dodge deep ruts and land big jumps on three dirt-bike trails.',
     art:[['dirtBike',0,1.99,.19,.13,0,-.15]],poster:'./assets/mud-rider.svg'},
   {id:'apex-moto',name:'Apex Moto',players:'1 Player',genre:'Racing',three:true,
     description:'Lean through alpine bends and catch a slipstream to beat five riders to the summit.',

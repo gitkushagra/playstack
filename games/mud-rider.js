@@ -6,15 +6,22 @@ gameModules.set('mud-rider',(root,signal)=>{
   const wrap=a=>Math.atan2(sin(a),cos(a));
   const trails=[
     {name:'Pine Valley',level:'Easy',gold:21,limit:1.12,sky:['#42bfef','#fff6cd'],haze:'#ffe3a6',hills:['#709f8c','#54847b'],grass:'#88b837',soil:'#a55c2e',mud:'#59301c',
-      trees:['#347346','#18614b','#73a337','#e89727'],gates:[90,178,268],pools:[[14,22],[64,74],[114,122],[193,208],[245,252],[307,319]],
+      trees:['#347346','#18614b','#73a337','#e89727'],gates:[90,178,268],pools:[[12,24],[58,76],[96,108],[114,124],[167,177],[193,210],[245,256],[307,323],[340,350]],
       profile:[[0,0],[25,0],[35,2.4,.45],[37,2.7],[51,-.7],[66,-.2],[79,2],[89,1],[104,1],[111,2.2],[119,.1],[136,3.6,.46],[138,4],[151,-.5],[161,0],[178,2],[191,.1],[210,.1],[222,3,.52],[224,3.6],[237,.5],[245,1.4],[256,.4],[268,1],[280,1],[291,4.2,.51],[293,4.7],[307,0],[325,0],[337,2.2],[348,.6],[360,.6]]},
     {name:'Copper Pass',level:'Medium',gold:29,limit:.95,sky:['#ff9f53','#fff19d'],haze:'#ffd697',hills:['#dc854c','#b44e37'],grass:'#dda239',soil:'#bd612c',mud:'#74331d',
-      trees:['#b52e22','#db5b1c','#df9121','#636628'],gates:[100,210,309],pools:[[12,20],[59,69],[128,136],[167,175],[227,238],[265,276],[338,349],[382,392]],
+      trees:['#b52e22','#db5b1c','#df9121','#636628'],gates:[100,210,309],pools:[[9,22],[59,73],[88,98],[120,138],[164,179],[197,207],[223,240],[263,277],[303,314],[337,351],[380,395],[403,412]],
       profile:[[0,0],[23,0],[34,4,.7],[36,4.7],[51,-1],[57,-1.5],[72,-1.5],[79,1],[85,0],[100,3],[109,3],[118,6,.51],[120,6.5],[132,.4],[140,1],[151,4,.68],[153,4.6],[166,-1.1],[178,-1.1],[189,3],[199,0],[210,1],[222,.5],[240,.5],[247,3,.65],[249,3.7],[263,-1],[277,-1],[291,5,.72],[293,5.7],[306,2],[316,2],[326,4.4],[338,-1],[352,-1],[364,3.5,.64],[366,4],[379,0],[395,0],[406,3],[413,2],[420,2]]},
     {name:'Blackwater',level:'Hard',gold:38,limit:.77,sky:['#6869cb','#ffbf8b'],haze:'#e9ada5',hills:['#8c6695','#574979'],grass:'#339580',soil:'#885039',mud:'#442833',
-      trees:['#0f5455','#143655','#337665','#d97348'],gates:[110,230,353],pools:[[8,26],[53,69],[93,102],[123,137],[161,172],[195,215],[248,260],[287,301],[331,345],[367,390],[415,423],[441,458]],
+      trees:['#0f5455','#143655','#337665','#d97348'],gates:[110,230,353],pools:[[8,26],[53,69],[86,104],[118,138],[160,174],[195,216],[234,245],[248,261],[287,301],[309,318],[331,345],[367,390],[415,423],[441,458]],
       profile:[[0,0],[27,0],[35,3,.7],[37,3.65],[50,-1.6],[70,-1.6],[76,1.1],[82,-.5],[87,1.4],[94,-1.2],[102,-1.2],[110,0],[119,0],[127,-1],[139,-1],[149,3.6,.76],[151,4.4],[163,0],[175,0],[183,3.5,.78],[185,4.2],[197,-.5],[216,-.5],[230,2],[240,2],[247,4.8],[259,0],[271,1],[276,3,.69],[278,3.6],[289,-1.2],[302,-1.2],[312,2],[319,-.6],[325,2.2],[333,-1],[345,-1],[353,1.5],[361,1.5],[369,-1.2],[392,-1.2],[400,2.6,.83],[402,3.4],[414,-1.3],[425,-1.3],[433,2.4,.76],[435,3.1],[445,-.8],[459,-.8],[470,2],[480,2]]}
   ];
+  // Each bend is a distance down the trail and a lateral displacement in metres.
+  const bends=[
+    [[0,0],[12,0],[53,8],[94,-4],[142,9],[198,-8],[241,6],[282,-5],[332,5],[360,0]],
+    [[0,0],[10,0],[45,-8],[92,8],[132,-6],[171,8],[206,-4],[257,12],[295,-2],[331,9],[384,-9],[420,0]],
+    [[0,0],[8,0],[38,7],[80,-9],[124,9],[157,-4],[197,11],[238,-5],[270,8],[311,-10],[351,9],[390,-8],[427,7],[455,-3],[480,0]]
+  ];
+  const road=4.25,edge=5.08;
   // Cubic segments share position and slope. The mesh, tyres and shadows all
   // sample this same profile, including the take-off lips and landing zones.
   function course(trail){
@@ -31,17 +38,36 @@ gameModules.set('mud-rider',(root,signal)=>{
       return y+(z-y)*u*u*(3-2*u)+(b-a)*u*(1-u)*((1-u)*m-u*n);
     }
     const slope=x=>(height(x+.04)-height(x-.04))/.08;
-    const wet=x=>trail.pools.some(([a,b])=>x>a&&x<b);
-    return {height,slope,wet,len};
+    const route=bends[trails.indexOf(trail)];
+    function center(x){
+      if(x<=0||x>=len)return 0;
+      let i=1;
+      while(x>route[i][0])i++;
+      const [s,l]=route[i-1],[e,r]=route[i],t=(x-s)/(e-s);
+      return l+(r-l)*t*t*(3-2*t);
+    }
+    const heading=x=>atan((center(x+.5)-center(x-.5)));
+    const pools=trail.pools.map(([start,end],i)=>({
+      start,end,side:[-.9,1.4,0,-1.6,.9,0,1.5,-1.2][i%8],
+      width:[2.9,2.68,5.1,2.8,3.2,2.25,2.85,3.12][i%8]
+    }));
+    function bank(pool,x,k){
+      const u=(x-pool.start)/(pool.end-pool.start);
+      const width=pool.width*(.61+.39*Math.pow(max(0,sin(u*PI)),.35));
+      return clamp(pool.side+.29*sin(x*1.2)+k*(width+.18*sin(x*3.4+k)), -road,road);
+    }
+    const wet=(x,lane)=>pools.some(p=>x>=p.start&&x<=p.end&&lane>=bank(p,x,-1)&&lane<=bank(p,x,1));
+    return {height,slope,wet,len,center,heading,pools,bank,route};
   }
 
   const half=.79,radius=.38;
   function ride(trail,onEvent){
-    const {height,slope,wet,len}=course(trail);
+    const {height,slope,heading,wet,len}=course(trail);
     const b={time:0,gate:0,crashes:0,flips:0,airBest:0,done:false};
     function spawn(){
       const x=trail.gates[b.gate-1]||0;
       Object.assign(b,{x,y:height(x)+radius,vx:0,vy:0,a:atan(slope(x)),omega:0,
+        lane:0,lateral:0,steer:0,roll:0,off:false,bump:0,
         contact:[0,0],spin:0,air:0,airStart:0,wet:false,grounded:true,fall:0,power:0});
     }
     spawn();
@@ -52,7 +78,8 @@ gameModules.set('mud-rider',(root,signal)=>{
       if(b.done)return;
       if(b.fall>0){b.fall-=dt;if(b.fall<=0)reset();return}
       b.time+=dt;
-      const gas=input.gas&&!input.brake,lean=Number(input.back)-Number(input.front);
+      const gas=input.gas&&!input.brake,lean=input.flip?1:0;
+      const turn=(input.right?1:0)-(input.left?1:0);
       b.power=approach(b.power,gas?1:0,9,dt);
       const angle=wrap(b.a),c=cos(angle),s=sin(angle);
       let fx=0,fy=-15,torque=0,touch=0;
@@ -69,9 +96,28 @@ gameModules.set('mud-rider',(root,signal)=>{
         fx-=force*m;fy+=force;torque+=force*(dx+m*dy);
       }
       const grade=atan(slope(b.x)),error=wrap(angle-grade);
-      const inMud=touch>0&&wet(b.x-half);
+      b.grounded=touch>0;
+      const inMud=b.contact[0]>0&&wet(b.x-half,b.lane);
       if(inMud&&!b.wet&&b.vx>2)onEvent('splash');
       b.wet=inMud;
+      // Steering changes the line through the bend. Momentum carries the bike
+      // wide, especially on slick ground, and persists during a jump.
+      const curve=(heading(b.x+4)-heading(b.x-4))/8;
+      const speed=b.vx,drift=curve*speed*speed;
+      b.steer=approach(b.steer,turn,12,dt);
+      const response=min(speed*.86,5.2+speed*.14);
+      const target=b.steer*response-drift*(trail===trails[0]?.18:.235)*(inMud?1.28:1);
+      if(touch)b.lateral=approach(b.lateral,target,inMud?5.7:9,dt);
+      else b.lateral=approach(b.lateral,target,.95,dt);
+      b.lane+=b.lateral*dt;
+      b.off=abs(b.lane)>road;
+      b.bump=max(0,b.bump-dt);
+      if(abs(b.lane)>edge){
+        const side=Math.sign(b.lane);
+        b.lane=side*edge;b.lateral=-side*2.8;
+        if(!b.bump&&touch){b.vx*=.68;b.bump=.6;onEvent('edge')}
+      }
+      b.roll=approach(b.roll,clamp((b.steer*.49+drift*.021)*min(1,speed/6),-.75,.75),8,dt);
       if(touch){
         if(abs(error)>1.34||(b.air>.12&&abs(error)>trail.limit)){
           b.fall=1.05;b.power=0;onEvent('crash');return;
@@ -82,9 +128,9 @@ gameModules.set('mud-rider',(root,signal)=>{
           onEvent('land',b.air,turns);
         }
         b.a=angle;b.air=0;
-        const maxSpeed=inMud?9.4:18.8;
+        const maxSpeed=b.off?5.1:inMud?9.4:18.8;
         const drive=gas?(inMud?11:14):0;
-        const drag=input.brake?24:gas?1.4:4;
+        const drag=input.brake?24:gas?(b.off?6:1.4):4;
         const resistance=drag+max(0,b.vx-maxSpeed)*4+(inMud?b.vx*.37:0);
         const thrust=drive-min(resistance,b.vx/dt+drive);
         fx+=thrust*cos(grade);fy+=thrust*sin(grade);
@@ -96,7 +142,6 @@ gameModules.set('mud-rider',(root,signal)=>{
         torque=(gas?2.85:0)+lean*12.5-b.omega*(lean?1.55:2.45);
         if(!lean)torque-=wrap(angle-atan(slope(b.x+min(b.vx*.18,3))))*3.3;
       }
-      b.grounded=!!touch;
       b.omega=clamp(b.omega+torque*dt/.72,-8.4,8.4);b.a+=b.omega*dt;
       b.vx=clamp(b.vx+fx*dt,0,22);b.vy=clamp(b.vy+fy*dt,-26,19);
       if(touch&&!gas&&b.vx<.3)b.vx=0;
@@ -114,11 +159,11 @@ gameModules.set('mud-rider',(root,signal)=>{
     sound:'M2 9h4l6-5v16l-6-5H2zM14 7q6 5 0 10v-3q2-2 0-4zM17 3q11 9 0 18v-3q7-6 0-12z',
     mute:'M2 9h4l6-5v16l-6-5H2z M15 8l3 3 3-3 1 1-3 3 3 3-1 1-3-3-3 3-1-1 3-3-3-3z',
     pause:'M5 4h5v16H5zm9 0h5v16h-5z',play:'M6 3v18l14-9z',
-    back:'M10 5V1L1 8l9 7v-5c5 0 9 3 10 10h3C22 9 19 6 10 5z',
-    front:'M14 5V1l9 7-9 7v-5C9 10 5 13 4 20H1C2 9 5 6 14 5z',
+    left:'M1 12 12 2v6h10v8H12v6z',
+    right:'M23 12 12 2v6H2v8h10v6z',
+    flip:'M4 5V1L0 9h9L6 7a7 7 0 1 1-1 8l-3 1A10 10 0 1 0 4 5z',
     brake:'M3 3h18v5H3zm0 7h18v4H3zm0 6h18v5H3z',gas:'M3 20l9-7 9 7v-5l-9-7-9 7zm0-9 9-7 9 7V7l-9-7-9 7z',
     flag:'M3 2h2v20H3zM6 3h5v4H6zm5 4h5v4h-5zm5-4h5v4h-5zM6 11h5v4H6zm10 0h5v4h-5z',
-    retry:'M4 5V1L0 9h9L6 7a7 7 0 1 1-1 8l-3 1A10 10 0 1 0 4 5z'
   };
   const control=(key,name,short)=>'<button aria-label="'+name+'" data-key="'+key+'">'+icon(icons[key])+'<span>'+short+'</span></button>';
   root.innerHTML=`
@@ -148,8 +193,8 @@ gameModules.set('mud-rider',(root,signal)=>{
         <div class="mr-message" role="status"></div>
         <div class="mr-speed"><strong>0</strong> km/h</div>
         <div class="mr-input">
-          <div>${control('back','Lean back','Back')}${control('front','Lean forward','Fwd')}</div>
-          <div>${control('brake','Brake','Brake')}${control('gas','Throttle','Gas')}</div>
+          <div>${control('left','Steer left','Left')}${control('right','Steer right','Right')}</div>
+          <div>${control('flip','Backflip','Flip')}${control('brake','Brake','Brake')}${control('gas','Throttle','Gas')}</div>
         </div>
       </div>
       <div class="mr-panel" hidden><div>
@@ -169,7 +214,7 @@ gameModules.set('mud-rider',(root,signal)=>{
     return Math.floor(cs/6000)+':'+(cs%6000/100).toFixed(2).padStart(5,'0');
   };
   let index=clamp(Math.floor(Number(get('trail'))||0),0,2),trail,track,sim,b;
-  let state='menu',now=0,notice=0,rideTime=0,camX=0,camY=0,zoom=0;
+  let state='menu',now=0,notice=0,rideTime=0,camYaw=0,camSlope=0,camLane=0,zoom=0;
   let renderer;
   try{renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance'})}
   catch{
@@ -260,7 +305,7 @@ gameModules.set('mud-rider',(root,signal)=>{
   }
   const lime='#bbf316',green='#66981e',ink='#17222c',matte='#303741',rubber='#191b20';
   const silver='#a8b9c0',silver2='#596978',ivory='#fffbec',orange='#ff6c18';
-  const rig=group(scene),frame=group(rig),rider=group(frame);
+  const chassis=group(scene),rig=group(chassis),frame=group(rig),rider=group(frame);
   const numberMap=texture(160,120,ctx=>{
     ctx.fillStyle=ivory;ctx.fillRect(0,0,160,120);ctx.fillStyle=ink;
     ctx.font='italic 1000 111px Impact, Arial, sans-serif';ctx.textAlign='center';ctx.fillText('27',80,103,145);
@@ -339,6 +384,10 @@ gameModules.set('mud-rider',(root,signal)=>{
       box(green,.245,.457,k*.165,.16,.043,.018,.51);
     }
     box(lime,.447,.853,0,.075,.089,.33);
+    box(ink,-.998,.664,0,.064,.074,.206);
+    box('#ff4019',-1.035,.669,0,.016,.044,.158);
+    rod(silver,[-.844,.583,.126],[-.89,.598,.126],.054);
+    rod(rubber,[-.89,.598,.126],[-.901,.602,.126],.036);
   });
   const frontNumber=mesh(frame,new T.PlaneGeometry(.253,.216),numberPlate,.69,.7,0);
   frontNumber.rotation.y=PI/2;frontNumber.rotation.z=.13;
@@ -357,14 +406,17 @@ gameModules.set('mud-rider',(root,signal)=>{
     }
   });
   rider.position.set(-.219,.717,0);
+  const jersey=mesh(rider,new T.PlaneGeometry(.259,.194),numberPlate,-.127,.318,0);
+  jersey.rotation.set(0,-PI/2,-.31,'ZYX');
   const head=group(rider,.202,.633,0);
   model(rider,({ball,rod,box})=>{
     ball(ink,0,0,0,.194,.143,.19);
     rod(ink,[0,.03,0],[.142,.422,0],.15,12);
     ball(lime,.144,.372,0,.167,.225,.23,-.346);
-    ball(matte,.004,.342,0,.101,.214,.178,.31);
+    ball(matte,.032,.342,0,.086,.214,.141,-.31);
     box(ivory,.007,.247,0,.29,.088,.383,.29);
     box(lime,.001,.152,0,.298,.04,.326,.28);
+    box(lime,-.077,.342,0,.066,.251,.325,-.31);
     rod(ink,[.167,.457,0],[.209,.642,0],.107);
     for(const k of [-1,1]){
       ball(ivory,.151,.437,.207*k,.126,.116,.104);
@@ -384,6 +436,8 @@ gameModules.set('mud-rider',(root,signal)=>{
   model(head,({box,ball,plate})=>{
     ball(ink,0,0,0,.209,.219,.208);
     ball(lime,-.019,.037,0,.209,.207,.211);
+    box(ink,-.197,.026,0,.044,.059,.253);
+    box(ivory,-.219,.026,0,.013,.033,.114);
     ball('#101920',.087,.015,0,.17,.124,.219);
     ball('#ff8a12',.152,.03,0,.119,.076,.211);
     ball('#ffda49',.217,.049,0,.056,.027,.184);
@@ -418,7 +472,7 @@ gameModules.set('mud-rider',(root,signal)=>{
   }
   function landscape(){
     dispose(sky,true);dispose(world,true);sections=[];flags=[];seed=1801+index*923;
-    const {height,wet,len}=track;
+    const {height,center,heading,pools,bank,route,len}=track;
     scene.fog=new T.Fog(trail.haze,13,72);scene.background=new T.Color(trail.sky[1]);
     const gradient=texture(8,512,ctx=>{
       const g=ctx.createLinearGradient(0,0,0,512);
@@ -447,65 +501,73 @@ gameModules.set('mud-rider',(root,signal)=>{
     },backdrop);
 
     const banner=new Map();
-    function label(parent,x,y,z,text,bg){
+    function label(parent,x,y,z,text,bg,w=2.2){
       if(!banner.has(text))banner.set(text,basic({map:texture(512,138,ctx=>{
         ctx.fillStyle=bg;ctx.fillRect(0,0,512,138);ctx.fillStyle=ivory;
-        ctx.textAlign='center';ctx.font='italic 900 92px Impact, Arial, sans-serif';ctx.fillText(text,256,107,447);
+        ctx.textAlign='center';ctx.font='italic 900 90px Impact, Arial, sans-serif';ctx.fillText(text,256,105,446);
       })}));
-      mesh(parent,new T.PlaneGeometry(2.5,.675),banner.get(text),x,y,z);
+      const sign=mesh(parent,new T.PlaneGeometry(w,w*.27),banner.get(text),x,y,z);
+      sign.rotation.y=-PI/2;
     }
     const groundColors=[
       ['#956136','#aa693c','#a86136','#985c34','#a3623a'],
       ['#cc703d','#b95c32','#ca6636','#c86331','#c26338'],
       ['#834d38','#885039','#7e4937','#84513f','#7c4938']
     ][index];
-    for(let start=-24;start<len+36;start+=24){
+    const glaze=new T.MeshPhongMaterial({color:'#5a3a29',specular:0xffebc3,shininess:22,side:T.DoubleSide,transparent:true,opacity:.55});
+    const point=(x,lane,h=0)=>[x,height(x)+h,center(x)+lane];
+    const rut=(x,k)=>k*(1.47+.16*sin(.68*x))+.29*sin(.33*x);
+    for(let start=-24;start<len+72;start+=24){
       const section=group(world);sections.push({start,section});
-      // Hand-painted bands along the trail, including paired wheel ruts.
-      model(section,({quad,tri,box})=>{
-        const strip=(x0,x1,z0,z1,l,r,col)=>{
-          quad(col,[x0,height(x0)+l,z0],[x1,height(x1)+l,z0],[x1,height(x1)+r,z1],[x0,height(x0)+r,z1]);
-        };
-        for(let j=0;j<48;j++){
-          const x=start+j*.5,n=x+.5,puddle=wet(x+.25),h=height(x);
-          strip(x,n,-2.03,2.03,-.004,-.004,puddle?trail.mud:pick(groundColors));
-          for(const k of [-1,1]){
-            strip(x,n,k*2.01,k*2.56,.002,-.21,pick([trail.soil,'#74462c','#6a3926']));
-            strip(x,n,k*2.55,k*4.7,-.21,-.62,trail.grass);
-            strip(x,n,k*4.68,k*7,-.62,-1.7,trail.grass);
-            strip(x,n,k*7,k*7,-1.7,-25,'#643d2d');
-            const rut=k*.49+sin(x*1.68)*.028;
-            strip(x,n,rut-.1,rut+.1,.009,.009,puddle?'#3c241e':'#713b23');
-            strip(x,n,rut+.11,rut+.143,.01,.01,puddle?'#855035':'#c78650');
-            if(j%2===0){
-              const z=k*(1.58+rand()*.44);
-              tri(trail.grass,[x,h+.014,z],[n,height(n)+.014,z],[x,h+.014,z+.5*k]);
-            }
-            for(let p=0;p<5;p++){
-              const u=x+rand()*.44,v=k*(.07+rand()*1.89),l=.036+rand()*.2;
-              const a=height(u)+.013,d=height(u+l)+.013;
-              quad(puddle?pick(['#42241d','#93603c','#7c432c']):pick(['#69351f','#683622','#c7864d','#8f4827']),
-                [u,a,v],[u+l,d,v+.017],[u+l*.85,d,v+.047],[u,a,v+.02]);
-            }
-          }
-          if(puddle){
-            const z=rand()*2.6-1.3;
-            strip(x,n,z,z+.024,.032,.032,index===2?'#e09486':'#e5b570');
-          }
-          if(j%3===0){
-            const z=(rand()<.5?1:-1)*(2.3+rand()*.81);
-            for(let i=0;i<8;i++){
-              const x0=x+rand()*.4,z0=z+rand()*.38,y0=height(x0)-.32;
-              tri(pick([trail.grass,index===2?'#78ab7d':'#b5d747','#63832b']),[x0,y0,z0],[x0+.12,y0,z0],[x0+rand()*.35,y0+.3+rand()*.35,z0+.04]);
-            }
-          }
+      const puddles=pools.filter(p=>p.start<start+24&&p.end>start);
+      // Use the same irregular boundaries for collision, reflections and soil.
+      if(puddles.length)model(section,({quad})=>{
+        for(const pool of puddles){
+          const v=(x,k)=>point(x,bank(pool,x,k)*.95,.044);
+          for(let x=max(start,pool.start);x<min(start+24,pool.end);x+=.5)
+            quad(ivory,v(x,1),v(x,-1),v(x+.5,-1),v(x+.5,1));
         }
-        // Long layered banks support the trail and close the foreground.
-        for(let j=0;j<12;j++){
-          const x=start+j*2,d=x+2;
-          const base=t=>height(t)-1.6;
-          quad(trail.grass,[x,base(x),-6.92],[d,base(d),-6.92],[d,-3,-19],[x,-3,-19]);
-          quad(trail.hills[1],[x,-3,-19],[d,-3,-19],[d,-8,-48],[x,-8,-48]);
+      },glaze);
+      model(section,({quad,tri,box,rod})=>{
+        for(let j=0;j<48;j++){
+          const x=start+j*.5,n=x+.5;
+          const strip=(a,b,h,d,col,a2=a,b2=b)=>{
+            quad(col,point(x,a,h),point(n,a2,h),point(n,b2,d),point(x,b,d));
+          };
+          // Earth, wheel grooves, grass verges and low banks on both sides.
+          strip(-road,road,0,0,pick(groundColors));
+          for(const k of [-1,1]){
+            strip(k*road,k*5.45,0,-.026,pick([trail.soil,'#724b31','#774629']));
+            strip(k*5.45,k*7.6,-.026,.18,trail.grass);
+            strip(k*7.6,k*12,.18,-.58,trail.grass);
+            strip(k*12,k*25,-.58,-2.3,trail.hills[1]);
+            strip(k*25,k*50,-2.3,-6,trail.hills[0]);
+            const a=rut(x,k),d=rut(n,k),w=.115+rand()*.07;
+            strip(a-w,a+w,.009,.009,'#713b23',d-w,d+w);
+            strip(a+w,a+w+.065,.012,.012,'#cf8b56',d+w,d+w+.065);
+            tri(trail.grass,point(x,k*5.44),point(n,k*5.44),point(x,k*(5.02+rand()*.4)));
+            for(let p=0;p<10;p++){
+              const u=x+rand()*.43,v=k*(.03+rand()*4.08),l=.046+rand()*.26,w=.024+rand()*.086;
+              quad(pick(['#764024','#683622','#c7864d','#8f4827']),point(u,v,.016),
+                point(u+l,v+.017,.016),point(u+l*.85,v+w,.016),point(u,v+w*.8,.016));
+            }
+            if(j%3===0){
+              for(let i=0;i<8;i++){
+                const u=x+rand()*.4,z=k*(5.45+rand()*.69);
+                tri(pick([trail.grass,index===2?'#78ab7d':'#b5d747','#63832b']),point(u,z),point(u,z+.13),point(u+.05,z+.18,rand()*.4+.18));
+              }
+            }
+          }
+          for(const pool of puddles){
+            if(x<pool.start||x>=pool.end)continue;
+            const a=bank(pool,x,-1),b=bank(pool,x,1);
+            strip(a,b,.026,.026,trail.mud,bank(pool,n,-1),bank(pool,n,1));
+            for(let i=0;i<7;i++){
+              const u=x+rand()*.4,z=a+.11+rand()*(b-a-.47),w=.09+rand()*.38;
+              const c=pick(['#36211a','#281917','#82523a','#a3724d',index===2?'#e4a1a0':'#efc58b']);
+              quad(c,point(u,z,.053),point(u+.062,z+.04,.053),point(u+.048,z+w,.053),point(u,z+w*.93,.053));
+            }
+          }
         }
         function tree(x,y,z,h,col){
           const r=h*.185;
@@ -525,58 +587,77 @@ gameModules.set('mud-rider',(root,signal)=>{
             tri(i%2?'#c89572':'#b59576',ring(i),ring(i+1),cap);
           }
         }
-        for(let i=0;i<12;i++){
-          const x=start+rand()*24,z=-11-rand()*23;
-          tree(x,-6,z,6+rand()*15,pick(trail.trees));
-        }
-        for(let j=0;j<24;j++){
-          const x=start+j+rand(),h=height(x);
-          if(j%3===0)tree(x,h-1.74,-5.5-rand()*1.6,3.8+rand()*6.7,pick(trail.trees));
-          if(j%2===0)stone(x,h-.34,-3.2-rand()*.76,.32+rand()*.85);
-          stone(x,h-.14,1.93+rand()*.43,.09+rand()*.27);
-          if(j%8===0&&x>3){
-            const a=start+j;
-            for(let i=0;i<3;i++){
-              const u=a+i*1.68;box('#6c3c26',u,height(u)+.22,-2.5,.13,1.22,.13);
-              box('#fff5b1',u,height(u)+.81,-2.5,.16,.13,.16);
-              if(i<2)for(const y of [.23,.54]){
-                const l=height(u),r=height(u+1.68);
-                box(y>.3?'#dc9353':'#b9793f',u+.84,(l+r)/2+y,-2.382,hypot(1.71,r-l),.145,.074,atan((r-l)/1.68));
+        for(const k of [-1,1]){
+          for(let i=0;i<15;i++){
+            const x=start+rand()*24;
+            tree(x,height(x)-4,center(x)+k*(14+rand()*20),7+rand()*16,pick(trail.trees));
+          }
+          for(let j=0;j<24;j++){
+            const x=start+j+rand(),h=height(x),z=center(x);
+            if(j%4===0)tree(x,h-.48,z+k*(8.7+rand()*3),4.3+rand()*6.7,pick(trail.trees));
+            if(j%3===0)stone(x,h+.02,z+k*(6.51+rand()*.76),.39+rand()*.85);
+            stone(x,h+.01,z+k*(5.36+rand()*.4),.095+rand()*.25);
+          }
+          for(let j=0;j<24;j+=6){
+            const x=start+j,z=5.64*k;
+            box(ink,...point(x,z,.44),.14,.96,.14);
+            box(ivory,...point(x,z,.88),.151,.22,.151);
+            box(orange,...point(x,z,.64),.151,.24,.151);
+            if(j%12===0&&x>4){
+              for(let i=0;i<3;i++){
+                const a=x+2*i,b=a+2;
+                if(i)box('#583523',...point(a,z,.39),.11,.96,.11);
+                for(const y of [.26,.59])rod(y>.3?'#d78848':'#9e5629',point(a,z,y),point(b,z,y),.084,5);
               }
             }
           }
         }
-      },flat);
-      const gates=[...trail.gates,len];
-      for(const [i,x] of gates.entries()){
-        if(x<start||x>=start+24)continue;
-        const pole=group(section,x,height(x),-1.75);
-        model(pole,({box})=>{
-          box(ink,0,1.62,0,.085,3.24,.088);
-          for(let j=0;j<6;j++)box(ivory,0,.19+j*.37,0,.092,.17,.092);
-          if(x===len){
-            for(let j=0;j<6;j++)for(let k=0;k<4;k++)box((j+k)%2?ink:ivory,.128+j*.23,3.13-k*.23,0,.23,.23,.048);
+        // Orange chevrons on the outside of a bend point into the next one.
+        for(let i=1;i<route.length-1;i++){
+          const [s,l]=route[i],dir=Math.sign(route[i+1][1]-l);
+          for(const delta of [-3,0,3]){
+            const x=s+delta;
+            if(x<start||x>=start+24||x<16)continue;
+            const y=height(x),z=center(x)-dir*5.31;
+            box(ink,x,y+.78,z,.09,1.56,.09);
+            box('#f67715',x,y+1.46,z,.105,1.07,1.05);
+            for(const k of [-1,1])rod(ink,[x-.078,y+1.46+k*.36,z-dir*.22],[x-.078,y+1.46,z+dir*.2],.096,6);
           }
-        });
-        if(x<len){
-          const obj=mesh(pole,new T.PlaneGeometry(1.35,.76),basic({color:orange}),.69,2.81,0);
-          flags.push(obj);
         }
-        label(pole,0,1.83,.09,x===len?'FINISH':'CP 0'+(i+1),'#23222a');
+      },flat);
+      for(const [i,x] of [...trail.gates,len].entries()){
+        if(x<start||x>=start+24)continue;
+        const pole=group(section,x,height(x),center(x));
+        pole.rotation.y=-heading(x);
+        const finish=x===len;
+        model(pole,({box})=>{
+          for(const k of [-1,1]){
+            const z=k*5.48;
+            box(ink,0,2.85,z,.175,5.7,.17);
+            for(let j=0;j<8;j++)box(ivory,0,.21+j*.53,z,.19,.25,.19);
+            if(finish){
+              for(let j=0;j<5;j++)for(let t=0;t<4;t++)box((j+t)%2?ink:ivory,-.12,3.55-t*.32,z+k*(.16+j*.32),.06,.32,.32);
+            }
+          }
+          box(ink,0,5.65,0,.23,.29,11.3);
+          box(orange,-.11,5.65,0,.04,.125,11.3);
+        });
+        if(!finish){
+          const mat=basic({color:orange});
+          for(const k of [-1,1]){
+            const f=mesh(pole,new T.PlaneGeometry(1.5,1.05),mat,-.13,3.1,k*6.2);
+            f.rotation.y=-PI/2;
+          }
+          flags.push(mat);
+        }
+        label(pole,-.16,5.67,0,finish?'FINISH':'CP 0'+(i+1),'#202127',4.7);
       }
-      for(const [x,y,slope] of trail.profile)if(slope&&x>=start&&x<start+24){
-        model(section,({box})=>box(ink,x-1,y-.02,-2,.095,1.93,.096));
-        label(section,x-1,y+1,-2,'JUMP','#db5218');
+      for(const [x,,slope] of trail.profile)if(slope&&x>=start&&x<start+24){
+        const z=center(x-2)+4.96,h=height(x-2);
+        model(section,({box})=>box(ink,x-2,h+.61,z,.095,1.48,.096));
+        label(section,x-2.06,h+1.47,z,'JUMP','#d54e0d',1.72);
       }
     }
-    // The wet part of each rut reflects the sky over a darker bed of soil.
-    const glaze=new T.MeshPhongMaterial({color:'#bd8350',specular:0xffdcab,shininess:8,side:T.DoubleSide,transparent:true,opacity:.36});
-    model(world,({quad})=>{
-      for(const [a,d] of trail.pools)for(let x=a;x<d;x+=.5){
-        const v=(u,k)=>[u,height(u)+.024,k*(1.74+sin(u*2.6)*.15)];
-        quad(ivory,v(x,1),v(x,-1),v(x+.5,-1),v(x+.5,1));
-      }
-    },glaze);
   }
   // Re-use a small pool of clods, with gravity and one bounce.
   const clods=new T.InstancedMesh(cube,basic({color:'#fff'}),96);
@@ -586,9 +667,10 @@ gameModules.set('mud-rider',(root,signal)=>{
   function spray(n,wet=true){
     for(let j=0;j<n;j++){
       const k=cursor++%chunks.length,p=chunks[k],x=b.x-half*cos(b.a);
-      Object.assign(p,{active:true,x,y:track.height(x)+.09,z:(rand()-.5)*.2,
-        vx:-1-rand()*7,vy:(wet?6.8:3.2)*rand()+1,vz:rand()*3-1.5,
-        size:(wet?.055:.03)+rand()*(wet?.111:.055),age:0,bounced:false});
+      const side=rand()>.5?1:-1;
+      Object.assign(p,{active:true,x,y:track.height(x)+.09,z:track.center(x)+b.lane+(rand()-.5)*.2,
+        vx:-.4-rand()*3,vy:(wet?4.5:2.1)*rand()+1,vz:side*(1+rand()*4),
+        size:(wet?.042:.022)+rand()*(wet?.075:.045),age:0,bounced:false});
       clods.setColorAt(k,new T.Color(wet?pick([trail.mud,'#633520','#995533']):pick([trail.soil,'#ca8541'])));
     }
     if(clods.instanceColor)clods.instanceColor.needsUpdate=true;
@@ -606,8 +688,8 @@ gameModules.set('mud-rider',(root,signal)=>{
           if(p.bounced)p.active=false;
           p.y=floor+.03;p.vy*=-.31;p.bounced=true;
         }
-        if(p.age>.92)p.active=false;
-        dummy.scale.setScalar(p.size*min(1,(1-p.age)*2));
+        if(p.age>.92||p.x<b.x-3.1)p.active=false;
+        dummy.scale.setScalar(p.size*clamp(3.1+p.x-b.x,0,1));
         dummy.position.set(p.x,p.y,p.z);dummy.rotation.set(5*p.age,8*p.age,i+p.age*6);
       }
       if(!p.active)dummy.scale.setScalar(0);
@@ -617,7 +699,12 @@ gameModules.set('mud-rider',(root,signal)=>{
   }
 
   // Engine and trail effects use a single audio context per visit.
-  let sound=get('sound')!=='off',audio,engine,lowpass,engineGain,grit,gritGain,thud;
+  let sound=get('sound')!=='off',audio,engine,lowpass,engineGain,mudGain,mudBuffer;
+  let nextSplat=0,lastSplat=-1;
+  const wetSounds=fetch('./assets/mud/tread.wav',{signal}).then(response=>{
+    if(!response.ok)throw Error('Mud sound unavailable');
+    return response.arrayBuffer();
+  }).catch(error=>{if(!signal.aborted)console.warn(error)});
   function startAudio(){
     const Context=window.AudioContext||window.webkitAudioContext;
     if(!sound||!Context)return;
@@ -628,30 +715,49 @@ gameModules.set('mud-rider',(root,signal)=>{
         engineGain=audio.createGain();engineGain.gain.value=0;
         lowpass=audio.createBiquadFilter();lowpass.type='lowpass';
         engine.connect(lowpass);lowpass.connect(engineGain);engineGain.connect(audio.destination);engine.start();
-        const buf=audio.createBuffer(1,24000,24000),samples=buf.getChannelData(0);
-        for(let i=0;i<samples.length;i++)samples[i]=.69*(samples[i-1]||0)+.31*(Math.random()*2-1);
-        grit=audio.createBufferSource();grit.buffer=buf;grit.loop=true;
-        gritGain=audio.createGain();gritGain.gain.value=0;grit.connect(gritGain);gritGain.connect(audio.destination);grit.start();
+        mudGain=audio.createGain();mudGain.gain.value=0;mudGain.connect(audio.destination);
+        wetSounds.then(async data=>{
+          if(data&&!signal.aborted)mudBuffer=await audio.decodeAudioData(data);
+        }).catch(error=>{if(!signal.aborted)console.warn('Mud sound unavailable',error)});
       }
       if(audio.state!=='running')audio.resume().catch(()=>{});
     }catch(error){console.warn('Bike audio unavailable',error)}
   }
   function soundFrame(){
-    if(!gritGain)return;
+    if(!mudGain)return;
     const rolling=sound&&state==='ride',t=audio.currentTime;
     const rev=41+min(b.vx,22)*3.2+34*b.power+(b.grounded?0:33*b.power)+sin(now*39)*2.5;
     engine.frequency.setTargetAtTime(rev,t,.042);
     lowpass.frequency.setTargetAtTime(rev*4.5,t,.05);
-    engineGain.gain.setTargetAtTime(rolling&&!b.fall?.063+.065*b.power:0,t,.03);
-    const wet=b.wet&&b.grounded?b.vx*.023:b.vx*.0025;
-    gritGain.gain.setTargetAtTime(rolling?max(wet,thud||0):0,t,.02);
+    engineGain.gain.setTargetAtTime(rolling&&!b.fall?(.063+.065*b.power)*(b.wet?.76:1):0,t,.03);
+    const wet=rolling&&b.wet&&!b.fall&&b.vx>.65;
+    mudGain.gain.setTargetAtTime(wet?.29+.24*min(1,b.vx/14):0,t,.012);
+    if(!wet){nextSplat=0;return}
+    // Seven individually faded 550 ms wet tread sounds. The first hit bites
+    // into the puddle, then the tire throws mud according to its speed.
+    if(mudBuffer&&t>=nextSplat){
+      const entry=!nextSplat;
+      const clip=entry?5:(lastSplat+1+Math.floor(Math.random()*6))%7;
+      const splat=audio.createBufferSource();
+      splat.buffer=mudBuffer;splat.connect(mudGain);
+      splat.playbackRate.value=.73+min(.27,b.vx*.017)+Math.random()*.14;
+      splat.start(t,clip*.55,.55);lastSplat=clip;
+      nextSplat=t+(.87+Math.random()*.24)/clamp(.9+b.vx*.36,1.5,7);
+    }
+  }
+  function impact(){
+    if(!sound||!audio||audio.state!=='running')return;
+    const t=audio.currentTime,hit=audio.createOscillator(),gain=audio.createGain();
+    hit.frequency.setValueAtTime(115,t);hit.frequency.exponentialRampToValueAtTime(39,t+.16);
+    gain.gain.setValueAtTime(.125,t);gain.gain.exponentialRampToValueAtTime(.001,t+.19);
+    hit.connect(gain);gain.connect(audio.destination);hit.start(t);hit.stop(t+.2);
   }
   function soundButton(){
     const el=q('.mr-audio');
     el.setAttribute('aria-label',sound?'Mute sound':'Enable sound');el.innerHTML=icon(sound?icons.sound:icons.mute);
   }
 
-  const keymap={ArrowUp:'gas',KeyW:'gas',Space:'gas',ArrowDown:'brake',KeyS:'brake',ArrowLeft:'back',KeyA:'back',ArrowRight:'front',KeyD:'front'};
+  const keymap={ArrowUp:'gas',KeyW:'gas',Space:'gas',ArrowDown:'brake',KeyS:'brake',ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',KeyQ:'flip'};
   const held=new Map(),input={};
   function controls(){
     for(const el of buttons){
@@ -681,14 +787,15 @@ gameModules.set('mud-rider',(root,signal)=>{
     q('.mr-resume').textContent=action;q('.mr-resume').focus({preventScroll:true});
   }
   function event(type,value,turns){
-    if(type==='splash'){spray(18);thud=.42}
-    if(type==='flag'){flags[value-1].material.color.set(lime);flash('Checkpoint 0'+value,.78)}
+    if(type==='splash')spray(18);
+    if(type==='edge'){impact();flash('Off trail',.65)}
+    if(type==='flag'){flags[value-1].color.set(lime);flash('Checkpoint 0'+value,.78)}
     if(type==='land'){
-      spray(9,b.wet);thud=min(.54,value*.33);
+      spray(9,b.wet);if(value>.42)impact();
       if(turns)flash((turns>1?turns+'× ':'')+'Flip!  −'+(2*turns)+' s',1.4);
       else if(value>.63)flash(value.toFixed(1)+' s airtime',.82);
     }
-    if(type==='crash'){spray(29);thud=.59;flash('Wipeout!  +2 s',1.15)}
+    if(type==='crash'){spray(29,b.wet);impact();flash('Wipeout!  +2 s',1.15)}
     if(type==='reset'){cameraReset();flash('Ease off on jumps',1.6)}
     if(type==='finish'){
       const score=adjusted(),record=!best()||score<best();
@@ -701,12 +808,12 @@ gameModules.set('mud-rider',(root,signal)=>{
     }
   }
   function cameraReset(){
-    camX=b.x;camY=b.y;zoom=0;
-    chunks.forEach(p=>p.active=false);thud=0;
+    camYaw=track.heading(b.x);camSlope=track.slope(b.x);camLane=b.lane;zoom=0;
+    chunks.forEach(p=>p.active=false);nextSplat=0;
   }
   function reset(){
     sim=ride(trail,event);b=sim.bike;cameraReset();rideTime=notice=0;
-    flags.forEach(f=>f.material.color.set(orange));
+    flags.forEach(f=>f.color.set(orange));
     message.textContent='';
   }
   function select(n){
@@ -724,7 +831,7 @@ gameModules.set('mud-rider',(root,signal)=>{
   }
   function pause(){
     if(!hud.hidden)dialog('pause',trail.name,'Paused',
-      '<p>Hold ↑ or W to accelerate and ↓ or S to brake. Lean with ← / → or A / D.</p><p>Release the gas in midair to level out.</p>','Resume');
+      '<p>Hold ↑ or W to accelerate and ↓ or S to brake. Steer with ← / → or A / D.</p><p>Aim for firm ground beside the dark mud.</p>','Resume');
     else if(state==='pause'){
       startAudio();mode(rideTime?'ride':'ready');
     }
@@ -760,8 +867,8 @@ gameModules.set('mud-rider',(root,signal)=>{
   q('.mr-go').onclick=q('.mr-again').onclick=start;
   q('.mr-pause').onclick=pause;
   q('.mr-help').onclick=()=>dialog('help','Dirt bike trials','How to ride',
-    '<p>Hold Gas (↑ or W) to ride. Brake with ↓ or S. Use ← / → or A / D to lean back and forward.</p>'+
-    '<p>Mud slows you down. Ease off the gas in the air and land with both wheels on the slope. A flip saves 2 seconds. A crash adds 2 seconds and returns you to the last flag.</p>'+
+    '<p>Hold Gas (↑ or W) to ride. Steer with ← / → or A / D. Brake with ↓ or S.</p>'+
+    '<p>Follow the bends and dodge deep mud for more grip. Hold Flip (Q) on a big jump, then release to land. Each flip saves 2 seconds. A crash adds 2 seconds and returns you to the last flag.</p>'+
     '<p>P pauses · R restarts · Escape closes</p>','Back');
   q('.mr-exit').onclick=()=>select(index);
   q('.mr-resume').onclick=()=>{
@@ -794,23 +901,28 @@ gameModules.set('mud-rider',(root,signal)=>{
   const yAxis=vec(0,1,0);
   function draw(dt){
     const home=state==='menu'||state==='help',p=b.x,y=b.y;
-    const lean=input.back?-1:input.front?1:0;
     const crash=b.fall>0?1-b.fall/1.05:0;
-    rig.position.set(p,y,0);rig.rotation.z=b.a;
+    const z=track.center(p)+b.lane;
+    const yaw=track.heading(p)+atan(b.lateral/max(8,b.vx));
+    chassis.position.set(p,y,z);chassis.rotation.y=-yaw;
+    rig.rotation.set(b.roll+crash*1.25,0,b.a,'ZXY');
+    rig.position.y=-radius*(1-cos(b.roll));
     frame.position.y=-.32*(b.contact[0]+b.contact[1])+(home?.009*sin(now*3):0);
     wheels.forEach(({hub,wheel},i)=>{
       hub.position.y=b.contact[i]*.79;
+      hub.rotation.y=i?-b.steer*.19:0;
       wheel.rotation.z=b.spin;
     });
-    rider.rotation.z=approach(rider.rotation.z,crash?-.9*crash:-lean*.41-.13*b.power+(b.air?.13:0),9,dt);
+    rider.rotation.z=approach(rider.rotation.z,crash?-.9*crash:(input.flip?.41:0)-.13*b.power+(b.air?.13:0),9,dt);
+    rider.rotation.x=b.roll*.22;
     head.rotation.z=-rider.rotation.z*.34;
     for(const [i,arm] of gloves.entries()){
-      const k=i?1:-1,a=vec(.534,.196,k*.348).applyAxisAngle(vec(0,0,1),rider.rotation.z).add(rider.position);
+      const k=i?1:-1,a=vec(.534,.196,k*.348).applyQuaternion(rider.quaternion).add(rider.position);
       const v=vec(.434,.897,k*.34).sub(a);
       arm.position.copy(a);arm.scale.y=v.length();arm.quaternion.setFromUnitVectors(yAxis,v.normalize());
     }
-    shadow.position.set(p,track.height(p)+.053,0);
-    shadow.rotation.set(-PI/2,0,atan(track.slope(p)),'ZXY');
+    shadow.position.set(p,track.height(p)+.066,z);
+    shadow.rotation.set(-PI/2,-yaw,atan(track.slope(p)),'ZYX');
     shadow.material.opacity=clamp(1-.18*(y-.36-track.height(p)),.12,.94);
     if(home){
       const a=.57+(reduced?0:.17*sin(now*.55));
@@ -820,16 +932,28 @@ gameModules.set('mud-rider',(root,signal)=>{
       camera.lookAt(.03,.98,0);
       camera.setViewOffset(width,height,portrait?0:-width*.175,portrait?-height*.002:height*(height<430?.085:.06),width,height);
     }else{
+      // Keep the rider in the lower part of the screen. Smooth the grade
+      // under a jump instead of pitching the camera with the motorcycle.
       const speed=b.vx/20;
-      zoom=approach(zoom,speed,4,dt);
-      camX=approach(camX,p,11,dt);
-      const ground=track.height(p),ahead=track.height(p+min(6,1+b.vx*.21));
-      camY=approach(camY,y*.57+ground*.23+ahead*.2,7.5,dt);
-      const r=(portrait?max(7.6,6.6/ratio):6.1)+zoom*(portrait?5.1:3.7);
-      camera.clearViewOffset();camera.aspect=ratio;camera.fov=portrait?55:49;
-      camera.position.set(camX-r*.177,camY+1.28+r*.246,r);
-      camera.lookAt(camX+r*(portrait?.082:.175)+zoom*.45,camY+1.04,0);
+      zoom=approach(zoom,reduced?0:speed,4,dt);
+      const {height:ground,heading}=track;
+      const dist=(portrait?6.14:5.7)+zoom*.46;
+      const grade=atan((ground(p+7)-ground(p-6))/13);
+      const aim=heading(p)*.58+heading(p+10)*.42;
+      camYaw=approach(camYaw,aim,8.2,dt);
+      camSlope=approach(camSlope,grade,8,dt);
+      camLane=approach(camLane,b.lane,12,dt);
+      const rearX=p-dist*cos(camYaw);
+      const airborne=max(0,y-ground(p)-radius);
+      const rearY=y+(portrait?2.93:2.4)+zoom*.24-dist*clamp(camSlope,-.35,.26)*.72;
+      const rearZ=track.center(p)+camLane*.94-dist*sin(camYaw);
+      camera.clearViewOffset();camera.aspect=ratio;
+      camera.fov=(portrait?69:59)+zoom*3.2;
+      camera.position.set(rearX,max(ground(rearX)+1.46,rearY),rearZ);
+      const pitch=atan((camera.position.y-y-.61)/dist);
+      camera.rotation.set(.134-pitch-min(.085,airborne*.021),-PI/2-camYaw,reduced?0:-b.roll*.033,'YXZ');
     }
+    sky.rotation.y=home?0:-PI/2-camYaw;
     sky.position.copy(camera.position);sky.position.y=3;
     for(const {start,section} of sections)section.visible=start+24>p-55&&start<p+84;
     camera.updateProjectionMatrix();dirt(dt);
@@ -848,7 +972,6 @@ gameModules.set('mud-rider',(root,signal)=>{
     if(state==='ride'){
       rideTime+=dt;acc+=dt;
       while(acc>=1/120){sim.step(1/120,input);acc-=1/120}
-      thud=max(0,thud-2.3*dt);
     }
     draw(dt);soundFrame();
   }

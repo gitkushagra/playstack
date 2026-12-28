@@ -449,34 +449,55 @@ gameModules.set('apex-moto', (root, signal) => {
   const held=id=>keys.has(id)||[...touches.values()].includes(id);
   let state='garage',prior,clock=0,elapsed=0,countdown=0,riders,me;
   let charge=1,boosting=false,draft=false,impact=0,notice=0,kick=0,zoom=0,steer=0,lockout=false;
-  let audio,engine,mix,filter,wind,air;
-  // Synthetic motor and wind effects start only after an explicit gesture.
+  let audio,engine,mix,filter,nitroBuffer,nitro;
+  // Preload in the garage. The start gesture unlocks the audio context.
+  const nitroBytes=fetch('./assets/apex/nitro.wav',{signal}).then(response=>{
+    if(!response.ok)throw Error('Nitro sound unavailable');
+    return response.arrayBuffer();
+  }).catch(error=>{if(!signal.aborted)console.warn(error)});
   function audioOn(){
-    if(!sound||!window.AudioContext)return;
+    const Context=window.AudioContext||window.webkitAudioContext;
+    if(!sound||!Context)return;
     try{
       if(!audio){
-        audio=new AudioContext();
+        audio=new Context();
         mix=audio.createGain();mix.gain.value=0;mix.connect(audio.destination);
         filter=audio.createBiquadFilter();filter.type='lowpass';filter.Q.value=1;filter.connect(mix);
         engine=audio.createOscillator();engine.type='sawtooth';engine.connect(filter);engine.start();
-        const noise=audio.createBuffer(1,audio.sampleRate*2,audio.sampleRate);
-        const arr=noise.getChannelData(0);
-        let previous=0;
-        for(let i=0;i<arr.length;i++)arr[i]=previous=.8*previous+.2*(Math.random()*2-1);
-        wind=audio.createBufferSource();wind.buffer=noise;wind.loop=true;
-        air=audio.createGain();air.gain.value=0;air.connect(audio.destination);wind.connect(air);wind.start();
+        nitroBytes.then(async bytes=>{
+          if(bytes&&!signal.aborted)nitroBuffer=await audio.decodeAudioData(bytes);
+        }).catch(error=>{if(!signal.aborted)console.warn('Nitro audio unavailable',error)});
       }
       audio.resume().catch(()=>{});
-    }catch{}
+    }catch(error){console.warn('Apex Moto audio unavailable',error)}
+  }
+  function nitroSound(active,t){
+    if(active&&boosting&&nitroBuffer){
+      if(!nitro){
+        const source=audio.createBufferSource(),volume=audio.createGain();
+        // Play the ignition once. Only the crossfaded high-rev section loops.
+        source.buffer=nitroBuffer;source.loop=true;source.loopStart=1.6;
+        volume.gain.value=.58;
+        source.connect(volume);volume.connect(audio.destination);
+        source.onended=()=>{source.disconnect();volume.disconnect()};
+        source.start(t);nitro={source,volume};
+      }
+      nitro.source.playbackRate.setTargetAtTime(.94+me.v*.0026,t,.08);
+    }else if(nitro){
+      const {source,volume}=nitro;
+      source.playbackRate.setTargetAtTime(.72,t,.046);
+      volume.gain.setTargetAtTime(0,t,active?.032:.006);
+      source.stop(t+(active?.18:.04));nitro=null;
+    }
   }
   function engineSound(){
-    if(!audio||!engine||!air)return;
+    if(!audio||!engine)return;
     const t=audio.currentTime,active=sound&&state==='race';
+    nitroSound(active,t);
     const rev=34+me.v*1.3+(me.v%13)*3.6+(boosting?24:0);
     engine.frequency.setTargetAtTime(rev+sin(clock*40)*1.1,t,.045);
     filter.frequency.setTargetAtTime(rev*(boosting?6:4.1),t,.045);
-    mix.gain.setTargetAtTime(active?.081:0,t,.035);
-    air.gain.setTargetAtTime(active?me.v*.0018+(boosting?.15:0):0,t,.05);
+    mix.gain.setTargetAtTime(active?(nitro?.035:.081):0,t,.035);
   }
   function chirp(freq,duration){
     if(!audio||!sound)return;
@@ -496,7 +517,7 @@ gameModules.set('apex-moto', (root, signal) => {
     menu.hidden=next!=='garage';hud.hidden=!racing;cover.hidden=racing||next==='garage';
     q('.am-pause').hidden=!racing;q('.am-help').hidden=!cover.hidden;
     wrap.classList.toggle('racing',racing);
-    if(!racing)wrap.classList.remove('turbo','hit');
+    if(!racing){boosting=false;wrap.classList.remove('turbo','hit')}
     engineSound();
   }
   function ready(){

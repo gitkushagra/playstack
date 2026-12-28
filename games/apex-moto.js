@@ -477,7 +477,7 @@ gameModules.set('apex-moto', (root, signal) => {
         const source=audio.createBufferSource(),volume=audio.createGain();
         // Play the ignition once. Only the crossfaded high-rev section loops.
         source.buffer=nitroBuffer;source.loop=true;source.loopStart=1.6;
-        volume.gain.value=.58;
+        volume.gain.value=.36;
         source.connect(volume);volume.connect(audio.destination);
         source.onended=()=>{source.disconnect();volume.disconnect()};
         source.start(t);nitro={source,volume};
@@ -497,7 +497,7 @@ gameModules.set('apex-moto', (root, signal) => {
     const rev=34+me.v*1.3+(me.v%13)*3.6+(boosting?24:0);
     engine.frequency.setTargetAtTime(rev+sin(clock*40)*1.1,t,.045);
     filter.frequency.setTargetAtTime(rev*(boosting?6:4.1),t,.045);
-    mix.gain.setTargetAtTime(active?(nitro?.035:.081):0,t,.035);
+    mix.gain.setTargetAtTime(active?.081:0,t,.035);
   }
   function chirp(freq,duration){
     if(!audio||!sound)return;
